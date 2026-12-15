@@ -1,0 +1,328 @@
+<!DOCTYPE html>  
+<html lang="ko">  
+<head>  
+    <meta charset="UTF-8">  
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">  
+    <title>Matter State Simulation</title>  
+    <style>  
+        :root {  
+            --bg-color: #fdfbf7;  
+            --panel-bg: #ffffff;  
+            --text-main: #000000;  
+            --text-sub: #555555;  
+            --accent-black: #1a1a1a;  
+        }
+
+        body {  
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;  
+            background-color: var(--bg-color);  
+            display: flex;  
+            justify-content: center;  
+            align-items: center;  
+            height: 100vh;  
+            margin: 0;  
+        }
+
+        .container {  
+            display: flex;  
+            background: white;  
+            padding: 40px;  
+            border-radius: 20px;  
+            box-shadow: 0 10px 30px rgba(0,0,0,0.05);  
+            width: 900px;  
+            gap: 40px;  
+        }
+
+        /* 왼쪽 시뮬레이션 캔버스 영역 */  
+        .simulation-box {  
+            width: 500px;  
+            height: 400px;  
+            border: 2px solid #eee;  
+            border-radius: 15px;  
+            position: relative;  
+            overflow: hidden;  
+            background-color: #fff;  
+        }
+
+        canvas {  
+            width: 100%;  
+            height: 100%;  
+        }
+
+        /* 오른쪽 컨트롤 영역 */  
+        .controls {  
+            width: 350px;  
+            display: flex;  
+            flex-direction: column;  
+        }
+
+        .energy-slider-container {  
+            margin-bottom: 30px;  
+        }
+
+        .energy-label {  
+            font-size: 14px;  
+            color: var(--text-sub);  
+            margin-bottom: 10px;  
+            display: flex;  
+            justify-content: space-between;  
+        }
+
+        input[type=range] {  
+            width: 100%;  
+            cursor: pointer;  
+        }
+
+        .state-buttons {  
+            display: flex;  
+            gap: 10px;  
+            margin-bottom: 30px;  
+        }
+
+        .btn {  
+            padding: 8px 16px;  
+            border-radius: 20px;  
+            border: 1px solid #ddd;  
+            background: white;  
+            cursor: pointer;  
+            font-size: 14px;  
+            transition: all 0.2s;  
+        }
+
+        .btn.active {  
+            background: var(--accent-black);  
+            color: white;  
+            border-color: var(--accent-black);  
+        }
+
+        .status-title {  
+            font-size: 48px;  
+            font-weight: bold;  
+            margin: 0;  
+        }
+
+        .status-desc {  
+            font-size: 18px;  
+            color: var(--text-sub);  
+            margin: 10px 0 30px 0;  
+        }
+
+        .legend {  
+            display: flex;  
+            gap: 20px;  
+            font-size: 14px;  
+            color: var(--text-sub);  
+        }
+
+        .legend-item {  
+            display: flex;  
+            align-items: center;  
+            gap: 6px;  
+        }
+
+        .dot {  
+            width: 12px;  
+            height: 12px;  
+            border-radius: 50%;  
+        }  
+    </style>  
+</head>  
+<body>
+
+<div class="container">  
+    <!-- Simulation View -->  
+    <div class="simulation-box">  
+        <canvas id="simCanvas"></canvas>  
+    </div>
+
+    <!-- UI Controls -->  
+    <div class="controls">  
+        <div class="energy-slider-container">  
+            <div class="energy-label">  
+                <span>LOW</span>  
+                <span>Energy added (relative)</span>  
+                <span>HIGH</span>  
+            </div>  
+            <input type="range" id="energySlider" min="0" max="3" step="1" value="0">  
+        </div>
+
+        <div class="state-buttons">  
+            <button class="btn active" data-state="0">Solid</button>  
+            <button class="btn" data-state="1">Liquid</button>  
+            <button class="btn" data-state="2">Gas</button>  
+            <button class="btn" data-state="3">Plasma</button>  
+        </div>
+
+        <h1 class="status-title" id="stateTitle">Solid</h1>  
+        <p class="status-desc" id="stateDesc">Atoms are locked in place and only vibrate.</p>
+
+        <div class="legend">  
+            <div class="legend-item"><div class="dot" style="background: #b19cd9;"></div>atom</div>  
+            <div class="legend-item"><div class="dot" style="background: #ff69b4;"></div>ion (+)</div>  
+            <div class="legend-item"><div class="dot" style="background: #2f4f4f;"></div>electron (-)</div>  
+        </div>  
+    </div>  
+</div>
+
+<script>  
+    const canvas = document.getElementById('simCanvas');  
+    const ctx = canvas.getContext('2d');  
+    const energySlider = document.getElementById('energySlider');  
+    const stateTitle = document.getElementById('stateTitle');  
+    const stateDesc = document.getElementById('stateDesc');  
+    const buttons = document.querySelectorAll('.btn');
+
+    // Canvas Resize  
+    canvas.width = 500;  
+    canvas.height = 400;
+
+    let currentState = 0; // 0: Solid, 1: Liquid, 2: Gas, 3: Plasma  
+    let particles = [];
+
+    const states = [  
+        { title: "Solid", desc: "Atoms are locked in place and only vibrate.", color: "#b19cd9" },  
+        { title: "Liquid", desc: "Atoms are close together but move around each other.", color: "#b19cd9" },  
+        { title: "Gas", desc: "Atoms move rapidly and are far apart.", color: "#b19cd9" },  
+        { title: "Plasma", desc: "Atoms are ionized, creating a soup of ions and electrons.", color: "#b19cd9" }  
+    ];
+
+    class Particle {  
+        constructor(x, y, type = 'atom') {  
+            this.originX = x;  
+            this.originY = y;  
+            this.x = x;  
+            this.y = y;  
+            this.vx = (Math.random() - 0.5) * 2;  
+            this.vy = (Math.random() - 0.5) * 2;  
+            this.radius = 8;  
+            this.type = type; // 'atom', 'ion', 'electron'  
+        }
+
+        update() {  
+            if (currentState === 0) { // Solid: Vibration only  
+                let vib = 1.5;  
+                this.x = this.originX + (Math.random() - 0.5) * vib;  
+                this.y = this.originY + (Math.random() - 0.5) * vib;  
+            }   
+            else if (currentState === 1) { // Liquid: Slow movement + cohesion  
+                this.x += this.vx * 0.5;  
+                this.y += this.vy * 0.5;  
+                this.applyBoundaries();  
+                this.applyCohesion();  
+            }   
+            else if (currentState === 2) { // Gas: Fast movement  
+                this.x += this.vx * 3;  
+                this.y += this.vy * 3;  
+                this.applyBoundaries();  
+            }  
+            else if (currentState === 3) { // Plasma: High speed + Ion/Electron  
+                this.x += this.vx * 6;  
+                this.y += this.vy * 6;  
+                this.applyBoundaries();  
+            }  
+        }
+
+        applyBoundaries() {  
+            if (this.x < this.radius) { this.x = this.radius; this.vx *= -1; }  
+            if (this.x > canvas.width - this.radius) { this.x = canvas.width - this.radius; this.vx *= -1; }  
+            if (this.y < this.radius) { this.y = this.radius; this.vy *= -1; }  
+            if (this.y > canvas.height - this.radius) { this.y = canvas.height - this.radius; this.vy *= -1; }  
+        }
+
+        applyCohesion() {  
+            // Simple liquid attraction to center/neighbors  
+            let dx = (canvas.width/2) - this.x;  
+            let dy = (canvas.height/2) - this.y;  
+            this.vx += dx * 0.0001;  
+            this.vy += dy * 0.0001;  
+        }
+
+        draw() {  
+            ctx.beginPath();  
+            ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);  
+            if (this.type === 'atom') ctx.fillStyle = '#b19cd9';  
+            else if (this.type === 'ion') ctx.fillStyle = '#ff69b4';  
+            else ctx.fillStyle = '#2f4f4f';  
+            ctx.fill();  
+            ctx.closePath();  
+        }  
+    }
+
+    function initParticles() {  
+        particles = [];  
+        const cols = 8;  
+        const rows = 5;  
+        const spacingX = 50;  
+        const spacingY = 50;  
+        const startX = (canvas.width - (cols-1)*spacingX) / 2;  
+        const startY = (canvas.height - (rows-1)*spacingY) / 2;
+
+        for (let i = 0; i < cols; i++) {  
+            for (let j = 0; j < rows; j++) {  
+                particles.push(new Particle(startX + i * spacingX, startY + j * spacingY));  
+            }  
+        }  
+    }
+
+    function updateState(index) {  
+        currentState = parseInt(index);  
+        stateTitle.innerText = states[currentState].title;  
+        stateDesc.innerText = states[currentState].desc;  
+          
+        // Update Buttons  
+        buttons.forEach((btn, i) => {  
+            if (i == currentState) btn.classList.add('active');  
+            else btn.classList.remove('active');  
+        });
+
+        // Handle Plasma Transformation  
+        if (currentState === 3) {  
+            // Add ions and electrons for plasma effect  
+            particles.forEach(p => {  
+                if (Math.random() > 0.5) {  
+                    let ion = new Particle(p.x, p.y, 'ion');  
+                    ion.vx = (Math.random() - 0.5) * 10;  
+                    ion.vy = (Math.random() - 0.5) * 10;  
+                    particles.push(ion);  
+                      
+                    let electron = new Particle(p.x, p.y, 'electron');  
+                    electron.vx = (Math.random() - 0.5) * 10;  
+                    electron.vy = (Math.random() - 0.5) * 10;  
+                    particles.push(electron);  
+                }  
+            });  
+        } else {  
+            // Reset to standard atoms if not plasma  
+            initParticles();  
+        }  
+    }
+
+    function animate() {  
+        ctx.clearRect(0, 0, canvas.width, canvas.height);  
+        particles.forEach(p => {  
+            p.update();  
+            p.draw();  
+        });  
+        requestAnimationFrame(animate);  
+    }
+
+    // Listeners  
+    energySlider.addEventListener('input', (e) => {  
+        updateState(e.target.value);  
+    });
+
+    buttons.forEach(btn => {  
+        btn.addEventListener('click', () => {  
+            const val = btn.getAttribute('data-state');  
+            energySlider.value = val;  
+            updateState(val);  
+        });  
+    });
+
+    // Start  
+    initParticles();  
+    animate();
+
+</script>  
+</body>  
+</html>  
