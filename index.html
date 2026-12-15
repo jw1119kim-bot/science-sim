@@ -3,7 +3,7 @@
 <head>  
     <meta charset="UTF-8">  
     <meta name="viewport" content="width=device-width, initial-scale=1.0">  
-    <title>Matter State Simulation</title>  
+    <title>Matter State Simulation - Pro</title>  
     <style>  
         :root {  
             --bg-color: #fdfbf7;  
@@ -11,6 +11,7 @@
             --text-main: #000000;  
             --text-sub: #555555;  
             --accent-black: #1a1a1a;  
+            --plasma-bg: rgba(255, 182, 193, 0.2); /* 플라즈마 배경색 */  
         }
 
         body {  
@@ -29,11 +30,11 @@
             padding: 40px;  
             border-radius: 20px;  
             box-shadow: 0 10px 30px rgba(0,0,0,0.05);  
-            width: 900px;  
+            width: 950px;  
             gap: 40px;  
         }
 
-        /* 왼쪽 시뮬레이션 캔버스 영역 */  
+        /* 시뮬레이션 영역 */  
         .simulation-box {  
             width: 500px;  
             height: 400px;  
@@ -42,6 +43,7 @@
             position: relative;  
             overflow: hidden;  
             background-color: #fff;  
+            transition: background-color 0.5s ease;  
         }
 
         canvas {  
@@ -51,7 +53,7 @@
 
         /* 오른쪽 컨트롤 영역 */  
         .controls {  
-            width: 350px;  
+            width: 380px;  
             display: flex;  
             flex-direction: column;  
         }
@@ -80,12 +82,13 @@
         }
 
         .btn {  
-            padding: 8px 16px;  
-            border-radius: 20px;  
+            padding: 10px 18px;  
+            border-radius: 25px;  
             border: 1px solid #ddd;  
             background: white;  
             cursor: pointer;  
             font-size: 14px;  
+            font-weight: 500;  
             transition: all 0.2s;  
         }
 
@@ -96,15 +99,21 @@
         }
 
         .status-title {  
-            font-size: 48px;  
+            font-size: 54px;  
             font-weight: bold;  
             margin: 0;  
+        }
+
+        /* 플라즈마 타이틀은 핑크색 */  
+        .status-title.plasma-text {  
+            color: #ff69b4;  
         }
 
         .status-desc {  
             font-size: 18px;  
             color: var(--text-sub);  
-            margin: 10px 0 30px 0;  
+            margin: 15px 0 30px 0;  
+            line-height: 1.4;  
         }
 
         .legend {  
@@ -130,12 +139,10 @@
 <body>
 
 <div class="container">  
-    <!-- Simulation View -->  
-    <div class="simulation-box">  
+    <div class="simulation-box" id="simBox">  
         <canvas id="simCanvas"></canvas>  
     </div>
 
-    <!-- UI Controls -->  
     <div class="controls">  
         <div class="energy-slider-container">  
             <div class="energy-label">  
@@ -167,23 +174,23 @@
 <script>  
     const canvas = document.getElementById('simCanvas');  
     const ctx = canvas.getContext('2d');  
+    const simBox = document.getElementById('simBox');  
     const energySlider = document.getElementById('energySlider');  
     const stateTitle = document.getElementById('stateTitle');  
     const stateDesc = document.getElementById('stateDesc');  
     const buttons = document.querySelectorAll('.btn');
 
-    // Canvas Resize  
     canvas.width = 500;  
     canvas.height = 400;
 
-    let currentState = 0; // 0: Solid, 1: Liquid, 2: Gas, 3: Plasma  
+    let currentState = 0;   
     let particles = [];
 
     const states = [  
-        { title: "Solid", desc: "Atoms are locked in place and only vibrate.", color: "#b19cd9" },  
-        { title: "Liquid", desc: "Atoms are close together but move around each other.", color: "#b19cd9" },  
-        { title: "Gas", desc: "Atoms move rapidly and are far apart.", color: "#b19cd9" },  
-        { title: "Plasma", desc: "Atoms are ionized, creating a soup of ions and electrons.", color: "#b19cd9" }  
+        { title: "Solid", desc: "Atoms are locked in place and only vibrate.", color: "#ffffff", bg: "#ffffff" },  
+        { title: "Liquid", desc: "Atoms are close together but move around each other.", color: "#ffffff", bg: "#ffffff" },  
+        { title: "Gas", desc: "Atoms move rapidly and are far apart.", color: "#ffffff", bg: "#ffffff" },  
+        { title: "Plasma", desc: "Collisions knock electrons off atoms: ions and free electrons appear.", color: "#ff69b4", bg: "#fff0f5" }  
     ];
 
     class Particle {  
@@ -194,30 +201,26 @@
             this.y = y;  
             this.vx = (Math.random() - 0.5) * 2;  
             this.vy = (Math.random() - 0.5) * 2;  
-            this.radius = 8;  
+            this.radius = type === 'electron' ? 3 : 10; // 전자는 아주 작게  
             this.type = type; // 'atom', 'ion', 'electron'  
         }
 
         update() {  
-            if (currentState === 0) { // Solid: Vibration only  
-                let vib = 1.5;  
+            if (currentState === 0) { // Solid  
+                let vib = 1.2;  
                 this.x = this.originX + (Math.random() - 0.5) * vib;  
                 this.y = this.originY + (Math.random() - 0.5) * vib;  
             }   
-            else if (currentState === 1) { // Liquid: Slow movement + cohesion  
-                this.x += this.vx * 0.5;  
-                this.y += this.vy * 0.5;  
+            else if (currentState === 1) { // Liquid  
+                this.x += this.vx * 0.6;  
+                this.y += this.vy * 0.6;  
                 this.applyBoundaries();  
                 this.applyCohesion();  
             }   
-            else if (currentState === 2) { // Gas: Fast movement  
-                this.x += this.vx * 3;  
-                this.y += this.vy * 3;  
-                this.applyBoundaries();  
-            }  
-            else if (currentState === 3) { // Plasma: High speed + Ion/Electron  
-                this.x += this.vx * 6;  
-                this.y += this.vy * 6;  
+            else if (currentState === 2 || currentState === 3) { // Gas or Plasma  
+                let speed = currentState === 2 ? 3 : 5;  
+                this.x += this.vx * speed;  
+                this.y += this.vy * speed;  
                 this.applyBoundaries();  
             }  
         }
@@ -230,7 +233,6 @@
         }
 
         applyCohesion() {  
-            // Simple liquid attraction to center/neighbors  
             let dx = (canvas.width/2) - this.x;  
             let dy = (canvas.height/2) - this.y;  
             this.vx += dx * 0.0001;  
@@ -240,10 +242,29 @@
         draw() {  
             ctx.beginPath();  
             ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);  
-            if (this.type === 'atom') ctx.fillStyle = '#b19cd9';  
-            else if (this.type === 'ion') ctx.fillStyle = '#ff69b4';  
-            else ctx.fillStyle = '#2f4f4f';  
-            ctx.fill();  
+              
+            if (this.type === 'atom') {  
+                ctx.fillStyle = '#b19cd9'; // 보라색 원자  
+            } else if (this.type === 'ion') {  
+                ctx.fillStyle = '#ff69b4'; // 분홍색 이온  
+            } else if (this.type === 'electron') {  
+                ctx.fillStyle = '#2f4f4f'; // 검은색 전자  
+            }  
+              
+            ctx.fill();
+
+            // 이온(+)의 경우 안에 '+' 기호 그리기  
+            if (this.type === 'ion') {  
+                ctx.strokeStyle = "white";  
+                ctx.lineWidth = 2;  
+                ctx.beginPath();  
+                ctx.moveTo(this.x - 4, this.y);  
+                ctx.lineTo(this.x + 4, this.y);  
+                ctx.moveTo(this.x, this.y - 4);  
+                ctx.lineTo(this.x, this.y + 4);  
+                ctx.stroke();  
+            }
+
             ctx.closePath();  
         }  
     }
@@ -259,46 +280,73 @@
 
         for (let i = 0; i < cols; i++) {  
             for (let j = 0; j < rows; j++) {  
-                particles.push(new Particle(startX + i * spacingX, startY + j * spacingY));  
+                particles.push(new Particle(startX + i * spacingX, startY + j * spacingY, 'atom'));  
             }  
         }  
     }
 
     function updateState(index) {  
         currentState = parseInt(index);  
-        stateTitle.innerText = states[currentState].title;  
-        stateDesc.innerText = states[currentState].desc;  
+        const s = states[currentState];  
           
-        // Update Buttons  
+        stateTitle.innerText = s.title;  
+        stateDesc.innerText = s.desc;  
+        simBox.style.backgroundColor = s.bg;
+
+        // Plasma 타이틀 색상 변경  
+        if (currentState === 3) {  
+            stateTitle.classList.add('plasma-text');  
+        } else {  
+            stateTitle.classList.remove('plasma-text');  
+        }  
+          
         buttons.forEach((btn, i) => {  
             if (i == currentState) btn.classList.add('active');  
             else btn.classList.remove('active');  
         });
 
-        // Handle Plasma Transformation  
         if (currentState === 3) {  
-            // Add ions and electrons for plasma effect  
-            particles.forEach(p => {  
-                if (Math.random() > 0.5) {  
-                    let ion = new Particle(p.x, p.y, 'ion');  
-                    ion.vx = (Math.random() - 0.5) * 10;  
-                    ion.vy = (Math.random() - 0.5) * 10;  
-                    particles.push(ion);  
-                      
-                    let electron = new Particle(p.x, p.y, 'electron');  
-                    electron.vx = (Math.random() - 0.5) * 10;  
-                    electron.vy = (Math.random() - 0.5) * 10;  
-                    particles.push(electron);  
+            // 플라즈마 모드: 기존 원자들을 이온과 전자로 변환/분리  
+            particles = [];  
+            const cols = 8;  
+            const rows = 5;  
+            const spacingX = 55;  
+            const spacingY = 55;  
+            const startX = (canvas.width - (cols-1)*spacingX) / 2;  
+            const startY = (canvas.height - (rows-1)*spacingY) / 2;
+
+            for (let i = 0; i < cols; i++) {  
+                for (let j = 0; j < rows; j++) {  
+                    let px = startX + i * spacingX;  
+                    let py = startY + j * spacingY;  
+                    // 이온 생성 (+)  
+                    particles.push(new Particle(px, py, 'ion'));  
+                    // 전자는 근처에 무작위로 생성 (-)  
+                    for(let k=0; k<2; k++) {  
+                        let e = new Particle(px + (Math.random()-0.5)*30, py + (Math.random()-0.5)*30, 'electron');  
+                        e.vx = (Math.random()-0.5)*10;  
+                        e.vy = (Math.random()-0.5)*10;  
+                        particles.push(e);  
+                    }  
                 }  
-            });  
+            }  
         } else {  
-            // Reset to standard atoms if not plasma  
             initParticles();  
         }  
     }
 
     function animate() {  
-        ctx.clearRect(0, 0, canvas.width, canvas.height);  
+        // 플라즈마일 때는 배경에 은은한 그라데이션 효과 (이미지 느낌 재현)  
+        if (currentState === 3) {  
+            let grad = ctx.createRadialGradient(canvas.width/2, canvas.height/2, 10, canvas.width/2, canvas.height/2, 250);  
+            grad.addColorStop(0, '#fff0f5');  
+            grad.addColorStop(1, '#ffffff');  
+            ctx.fillStyle = grad;  
+            ctx.fillRect(0, 0, canvas.width, canvas.height);  
+        } else {  
+            ctx.clearRect(0, 0, canvas.width, canvas.height);  
+        }
+
         particles.forEach(p => {  
             p.update();  
             p.draw();  
@@ -306,20 +354,14 @@
         requestAnimationFrame(animate);  
     }
 
-    // Listeners  
-    energySlider.addEventListener('input', (e) => {  
-        updateState(e.target.value);  
-    });
-
+    energySlider.addEventListener('input', (e) => updateState(e.target.value));  
     buttons.forEach(btn => {  
         btn.addEventListener('click', () => {  
-            const val = btn.getAttribute('data-state');  
-            energySlider.value = val;  
-            updateState(val);  
+            energySlider.value = btn.getAttribute('data-state');  
+            updateState(btn.getAttribute('data-state'));  
         });  
     });
 
-    // Start  
     initParticles();  
     animate();
 
